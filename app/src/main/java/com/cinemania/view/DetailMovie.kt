@@ -20,7 +20,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
@@ -33,7 +34,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
+import coil.compose.SubcomposeAsyncImage
+import coil.compose.SubcomposeAsyncImageContent
+import coil.request.ImageRequest
 import com.cinemania.viewmodel.ApiViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.material.icons.Icons
@@ -71,7 +74,9 @@ fun DetailMovieScreen(movieId: String, onBack: () -> Unit) {
         vm.loadMovie(movieId)
         // Esperar hasta 5s a que selectedMovie tenga el id correcto
         val success = withTimeoutOrNull(5000) {
-            vm.selectedMovie.filter { it != null && it.id == movieId }.first()
+            vm.selectedMovie
+                .filter { it != null && it.id == movieId }
+                .first()
             true
         } ?: false
         if (!success) {
@@ -88,24 +93,23 @@ fun DetailMovieScreen(movieId: String, onBack: () -> Unit) {
     val isFav = userEntry?.favorite == true
     val isWatch = userEntry?.watchlist == true
 
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Top bar simple compatible con todas las versiones
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
+    CinematicBackground(modifier = Modifier.fillMaxSize())
+
+    Scaffold(
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = { Text(text = movie?.title ?: "Detalle") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
+                    }
                 }
-                Text(
-                    text = movie?.title ?: "Detalle",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(start = 8.dp)
-                )
-            }
+            )
+        }
+    ) { innerPadding ->
+        Surface(modifier = Modifier
+            .fillMaxSize()
+            .padding(innerPadding), color = MaterialTheme.colorScheme.background) {
 
             if (isLoading) {
                 Box(modifier = Modifier
@@ -115,7 +119,7 @@ fun DetailMovieScreen(movieId: String, onBack: () -> Unit) {
                         Text(text = "Cargando detalle...")
                     }
                 }
-                return@Column
+                return@Surface
             }
 
             if (errorMessage != null) {
@@ -132,16 +136,15 @@ fun DetailMovieScreen(movieId: String, onBack: () -> Unit) {
                         }
                     }
                 }
-                return@Column
+                return@Surface
             }
 
             if (movie == null) {
-                // Caso extremo: no hay movie pero tampoco error (mostrar mensaje)
                 Box(modifier = Modifier
                     .fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(text = "Detalle no disponible")
                 }
-                return@Column
+                return@Surface
             }
 
             Column(modifier = Modifier
@@ -149,16 +152,32 @@ fun DetailMovieScreen(movieId: String, onBack: () -> Unit) {
                 .padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
                 ElevatedCard(shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-                    Column {
-                        AsyncImage(
-                            model = movie.image,
-                            contentDescription = movie.title,
-                            placeholder = painterResource(id = android.R.drawable.ic_menu_gallery),
-                            error = painterResource(id = android.R.drawable.ic_menu_report_image),
-                            modifier = Modifier
+                    SubcomposeAsyncImage(
+                        model = ImageRequest.Builder(LocalContext.current)
+                            .data(movie.image)
+                            .crossfade(true)
+                            .build(),
+                        contentDescription = movie.title,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(280.dp)
+                    ) {
+                        val state = painter.state
+                        if (state is coil.compose.AsyncImagePainter.State.Loading || state is coil.compose.AsyncImagePainter.State.Empty) {
+                            Box(modifier = Modifier
                                 .fillMaxWidth()
-                                .height(280.dp)
-                        )
+                                .height(280.dp), contentAlignment = Alignment.Center) {
+                                ShimmerItem(height = 220.dp, width = 300.dp, corner = 12.dp)
+                            }
+                        } else if (state is coil.compose.AsyncImagePainter.State.Error) {
+                            Box(modifier = Modifier
+                                .fillMaxWidth()
+                                .height(280.dp), contentAlignment = Alignment.Center) {
+                                androidx.compose.material3.Icon(painter = painterResource(id = android.R.drawable.ic_menu_report_image), contentDescription = null)
+                            }
+                        } else {
+                            SubcomposeAsyncImageContent()
+                        }
                     }
                 }
 
@@ -171,10 +190,12 @@ fun DetailMovieScreen(movieId: String, onBack: () -> Unit) {
                         // Abrir trailer en navegador con manejo de errores
                         try {
                             if (movie.trailer.isNullOrEmpty()) throw ActivityNotFoundException()
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(movie.trailer))
+                            val uri = Uri.parse(movie.trailer)
+                            val intent = Intent(Intent.ACTION_VIEW, uri)
                             context.startActivity(intent)
                         } catch (e: Exception) {
-                            errorMessage = "No se pudo abrir el trailer"
+                            // usar el events flow en ViewModel para notificar
+                            vm.events.tryEmit(com.cinemania.viewmodel.UiEvent("No se pudo abrir el trailer", true))
                         }
                     }) {
                         Text(text = "Ver trailer")

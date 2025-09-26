@@ -277,4 +277,16 @@ class ApiViewModel (private val repo: RepositoryApi = RepositoryApi()
          Log.d("ApiViewModel", "registerUser: email=$email success=$success userMovies=${userMovies.value.size}")
          return success
      }
+
+    // Añadir logout: limpiar estado del usuario
+    fun logout() = viewModelScope.launch {
+        currentUser.value = null
+        userMovies.value = emptyList()
+        // refrescar lista de usuarios local/remote
+        try {
+            users.value = repo.fetchUsers()
+        } catch (e: Exception) {
+            // ignorar errores en logout
+        }
+    }
  }

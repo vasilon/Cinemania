@@ -32,6 +32,7 @@ import com.cinemania.view.RegisterScreen
 import com.cinemania.view.CatalogScreen
 import com.cinemania.view.DetailMovieScreen
 import com.cinemania.view.FavListScreen
+import com.cinemania.view.WatchListScreen
 import com.cinemania.viewmodel.ApiViewModel
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -149,6 +150,13 @@ fun AppNavHost(
                     },
                     onNavigateWatchlist = {
                         navController.navigate(Routes.WatchList)
+                    },
+                    onLogout = {
+                        // limpiar estado y navegar a login
+                        vm.logout()
+                        navController.navigate(Routes.Login) {
+                            popUpTo(Routes.Login) { inclusive = true }
+                        }
                     }
                 )
             }
@@ -160,53 +168,44 @@ fun AppNavHost(
             }
 
             composable(Routes.WatchList) {
-                WatchListPlaceholderScreen(onBack = { navController.popBackStack() })
-            }
+                 // Usar la pantalla real de WatchList que consume el mismo ViewModel
+                 WatchListScreen(
+                     vm = vm,
+                     onMovieClick = { movieId ->
+                         vm.loadMovie(movieId)
+                         navController.navigate("${Routes.Detail}/$movieId")
+                     },
+                     onNavigateCatalog = { navController.navigate(Routes.Catalog) },
+                     onNavigateFav = { navController.navigate(Routes.FavList) },
+                     onNavigateWatchlist = { /* ya estamos en watchlist */ },
+                     onLogout = {
+                        vm.logout()
+                        navController.navigate(Routes.Login) {
+                            popUpTo(Routes.Login) { inclusive = true }
+                        }
+                    }
+                 )
+             }
 
-            composable(Routes.FavList) {
-                // pasar vm para que FavListScreen use el mismo estado
-                FavListScreen(vm = vm, onMovieClick = { movieId ->
-                    vm.loadMovie(movieId)
-                    navController.navigate("${Routes.Detail}/$movieId")
-                }, onBack = { navController.popBackStack() })
-            }
-        }
-    }
-}
-
-
-@Composable
-private fun WatchListPlaceholderScreen(onBack: () -> Unit) {
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text(text = "Watchlist (placeholder)")
-            Button(onClick = onBack, modifier = Modifier.padding(top = 12.dp)) {
-                Text(text = "Volver")
-            }
-        }
-    }
-}
-
-@Composable
-private fun FavListPlaceholderScreen(onBack: () -> Unit) {
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text(text = "Favoritos (placeholder)")
-            Button(onClick = onBack, modifier = Modifier.padding(top = 12.dp)) {
-                Text(text = "Volver")
-            }
+             composable(Routes.FavList) {
+                 // pasar vm para que FavListScreen use el mismo estado
+                 FavListScreen(
+                     vm = vm,
+                     onMovieClick = { movieId ->
+                         vm.loadMovie(movieId)
+                         navController.navigate("${Routes.Detail}/$movieId")
+                     },
+                     onNavigateCatalog = { navController.navigate(Routes.Catalog) },
+                     onNavigateFav = { /* ya estamos en favlist */ },
+                     onNavigateWatchlist = { navController.navigate(Routes.WatchList) },
+                     onLogout = {
+                        vm.logout()
+                        navController.navigate(Routes.Login) {
+                            popUpTo(Routes.Login) { inclusive = true }
+                        }
+                    }
+                 )
+             }
         }
     }
 }
